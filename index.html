@@ -10,18 +10,16 @@ canvas{width:100%;max-width:360px;display:block;margin:8px auto}
 button,input{font:inherit;background:#200;color:#fff;border:1px solid #f43;border-radius:30px;padding:12px;margin:4px}
 #talk{width:70%;font-size:18px;box-shadow:0 0 20px #f21}
 input{width:85%}
-.q{font-size:12px;padding:8px 12px}
 </style></head><body>
-<h2 id="title"></h2><div id="clock"></div><canvas id="hud" width="600" height="600"></canvas><div id="log">Systems online. Tap Talk.</div>
-<button id="talk">🎤 TALK</button>
-<div><button class="q" data-c="open youtube">YouTube</button><button class="q" data-c="open whatsapp">WhatsApp</button><button class="q" data-c="open maps">Maps</button><button class="q" data-c="time">Time</button></div>
+<h2 id="title"></h2><div id="clock"></div><canvas id="hud" width="600" height="600"></canvas><div id="log">Starting microphone...</div>
+<button id="talk">🎤 START LISTENING</button>
 <input id="text" placeholder="or type a command, then press Enter">
 <details><summary>Settings</summary>
 <input id="name" placeholder="Assistant name">
 <input id="url" placeholder="AI chat completions URL (OpenAI-compatible)">
 <input id="model" placeholder="Model name">
 <input id="key" type="password" placeholder="Your API key">
-<p>Commands: open youtube · search … · play … · call 98xxxxxxxx · message … · time</p></details>
+<p>Say: open youtube · open whatsapp · search … · play … · call 98xxxxxxxx · message … · time. For AI chat, start with the assistant's name.</p></details>
 <script>
 const $=id=>document.getElementById(id);
 for(const k of ["name","url","model","key"]){let v=localStorage.getItem(k)||"";if(k=="name"&&(!v||v=="Nova"))v="Ultron";$(k).value=v;$(k).onchange=()=>{localStorage.setItem(k,$(k).value);title()}}
@@ -44,17 +42,22 @@ function draw(ms){
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
-function say(t){$("log").textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.pitch=.6;u.onstart=()=>mode="SPEAKING";u.onend=()=>mode="STANDBY";speechSynthesis.speak(u)}
-function go(u,label){$("log").innerHTML="";const a=document.createElement("a");a.href=u;a.target="_blank";a.textContent="▶ Tap to "+label;a.style.color="#2f9";$("log").append(a);window.open(u,"_blank")}
-const sites={youtube:"https://youtube.com",whatsapp:"https://wa.me/",instagram:"https://instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com"};
+let speaking=false;
+function say(t){$("log").textContent=t;speechSynthesis.cancel();if(rec)rec.abort();const u=new SpeechSynthesisUtterance(t);u.pitch=.6;speaking=true;mode="SPEAKING";const done=()=>{speaking=false;mode="STANDBY"};u.onend=done;u.onerror=done;speechSynthesis.speak(u);setTimeout(done,Math.min(30000,2000+t.length*90))}
+function go(u,label){$("log").textContent="Opening: "+label;if(rec)rec.abort();location.href=u}
+const sites={youtube:"https://www.youtube.com",whatsapp:"https://wa.me/",instagram:"https://www.instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com",google:"https://www.google.com"};
 async function run(c){
-  c=c.trim();const l=c.toLowerCase(),e=encodeURIComponent;let m;
-  if(m=l.match(/^open (\w+)/)){if(sites[m[1]])return go(sites[m[1]],"open "+m[1])}
-  if(m=c.match(/^search (.+)/i))return go("https://google.com/search?q="+e(m[1]),"search");
-  if(m=c.match(/^play (.+)/i))return go("https://youtube.com/results?search_query="+e(m[1]),"play");
-  if(m=c.match(/^call ([+\d\s]+)/i))return go("tel:"+m[1].replace(/\s/g,""),"call");
-  if(m=c.match(/^message (.+)/i))return go("https://wa.me/?text="+e(m[1]),"send on WhatsApp");
+  c=c.trim().replace(/[.?!]+$/,"");
+  const n=$("name").value.toLowerCase();let named=false;
+  if(n&&c.toLowerCase().replace(/^(hey|ok) /,"").startsWith(n)){named=true;c=c.slice(c.toLowerCase().indexOf(n)+n.length).replace(/^[ ,]+/,"")}
+  const l=c.toLowerCase(),e=encodeURIComponent;let m;
+  if(m=l.match(/^open (.+)/)){const s=m[1].replace(/\s/g,"");if(sites[s])return go(sites[s],s)}
+  if(m=c.match(/^search (.+)/i))return go("https://www.google.com/search?q="+e(m[1]),"search");
+  if(m=c.match(/^play (.+)/i))return go("https://www.youtube.com/results?search_query="+e(m[1]),"YouTube");
+  if(m=c.match(/^call ([+\d\s]+)$/i))return go("tel:"+m[1].replace(/\s/g,""),"dialer");
+  if(m=c.match(/^message (.+)/i))return go("https://wa.me/?text="+e(m[1]),"WhatsApp");
   if(/\btime\b/.test(l)&&l.length<25)return say(new Date().toLocaleTimeString());
+  if(!named){$("log").textContent="Heard: "+c;return}
   if(!$("url").value||!$("key").value)return say("Add an AI URL, model and key in Settings to chat with me.");
   $("log").textContent="Thinking...";mode="THINKING";
   try{
@@ -64,13 +67,20 @@ async function run(c){
     say((await r.json()).choices[0].message.content);
   }catch(err){mode="STANDBY";say("AI request failed: "+err.message)}
 }
-document.querySelectorAll(".q").forEach(b=>b.onclick=()=>run(b.dataset.c));
 $("text").onkeydown=ev=>{if(ev.key=="Enter"){run($("text").value);$("text").value=""}};
-$("talk").onclick=()=>{
-  const S=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!S)return say("Voice input is not supported here. Please use Chrome.");
-  const s=new S();s.lang="en-IN";
-  s.onstart=()=>mode="LISTENING";s.onend=()=>{if(mode=="LISTENING")mode="STANDBY"};
-  s.onerror=v=>say("Mic error: "+v.error);s.onresult=v=>run(v.results[0][0].transcript);s.start();
-};
+const S=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,blocked=false;
+function listen(){
+  if(!S){$("log").textContent="Voice input is not supported here. Please use Chrome.";return}
+  if(rec||speaking||blocked||document.hidden)return;
+  const s=new S();s.lang="en-IN";rec=s;
+  s.onstart=()=>{mode="LISTENING";$("talk").style.display="none";if($("log").textContent.startsWith("Starting"))$("log").textContent="Listening. Just speak."};
+  s.onresult=v=>run(v.results[0][0].transcript);
+  s.onerror=v=>{if(v.error=="not-allowed"||v.error=="service-not-allowed"){blocked=true;$("talk").style.display="";$("log").textContent="Allow the microphone, then tap Start Listening once."}};
+  s.onend=()=>{rec=null;if(mode=="LISTENING")mode="STANDBY"};
+  try{s.start()}catch(err){rec=null}
+}
+$("talk").onclick=()=>{blocked=false;listen()};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&rec)rec.abort()});
+setInterval(listen,800);listen();
 </script></body></html>
