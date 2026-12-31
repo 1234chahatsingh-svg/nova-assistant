@@ -106,5 +106,148 @@ function listen(){
 $("talk").onclick=()=>{blocked=false;listen()};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&rec)rec.abort()});
 setInterval(listen,250);listen();
-</script><script src="voice.js"></script><script src="contacts.js"></script><script src="fx.js"></script>
+</script><script src="voice.js"></script><script>
+// Contacts, calls, WhatsApp, SMS and greeting people aloud
+const book = () => { try { return JSON.parse(localStorage.getItem("contacts")) || {}; } catch (e) { return {}; } };
+const prevRun = run;
+
+const link = document.createElement("a");
+link.style.cssText = "display:none;margin:8px 0;padding:14px;border:1px solid #2f9;border-radius:30px;color:#2f9;text-align:center;text-decoration:none";
+$("talk").before(link);
+
+function open_(url, label) {
+  link.href = url;
+  link.textContent = "Tap to " + label;
+  link.style.display = "block";
+  say("Ready. Tap the green button to " + label + ".");
+}
+link.onclick = () => { link.style.display = "none"; };
+
+function number(who) {
+  let n = /^[+\d\s-]+$/.test(who) ? who : book()[who.toLowerCase()];
+  if (!n) return null;
+  n = n.replace(/[\s-]/g, "");
+  return n.length === 10 ? "+91" + n : n;
+}
+
+// "message rahul kumar i am late": match the longest saved name first
+function split(rest) {
+  const num = rest.match(/^([+\d][\d\s-]{8,}\d)\s*(.*)$/);
+  if (num) return [num[1], num[2]];
+  const name = Object.keys(book()).sort((a, b) => b.length - a.length)
+    .find(k => (rest.toLowerCase() + " ").startsWith(k + " "));
+  return name ? [name, rest.slice(name.length).trim()] : [null, rest];
+}
+
+run = async function (text) {
+  const c = tidy(text).replace(/^(.+?) ko (call|phone) (?:karo|lagao)$/i, "call $1");
+  let m;
+  link.style.display = "none";
+  if ((m = c.match(/^save (?:contact )?(.+?) (?:number )?([+\d][\d\s-]{8,}\d)$/i))) {
+    const all = book();
+    all[m[1].toLowerCase()] = m[2];
+    localStorage.setItem("contacts", JSON.stringify(all));
+    $("you").textContent = c;
+    return say("Saved " + m[1] + ".");
+  }
+  if ((m = c.match(/^(?:call|phone) (.+)/i))) {
+    $("you").textContent = c;
+    const n = number(m[1]);
+    return n ? open_("tel:" + n, "call " + m[1]) : say("I do not have that number. Say save, then the name and number.");
+  }
+  if ((m = c.match(/^(message|whatsapp|sms|text) (?:to )?(.+)/i))) {
+    $("you").textContent = c;
+    const [who, body] = split(m[2]);
+    const n = who && number(who), e = encodeURIComponent(body);
+    const sms = /sms|text/i.test(m[1]);
+    if (sms && !n) return say("Save that contact first.");
+    return open_(sms ? "sms:" + n + "?body=" + e : "https://wa.me/" + (n ? n.slice(n.startsWith("+") ? 1 : 0) : "") + "?text=" + e,
+      sms ? "send the SMS" : "send on WhatsApp");
+  }
+  if ((m = c.match(/^say (?:hello|hi) to (.+)/i))) {
+    $("you").textContent = c;
+    return say("Hello " + m[1] + ". I am " + $("name").value + ". Nice to meet you.");
+  }
+  return prevRun(text);
+};
+</script><script>
+// Animations: neural background, voice bars, tap bursts, reply flash
+(() => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const style = document.createElement("style");
+  style.textContent = `
+#hud{cursor:pointer}
+#title{animation:glitch 6s infinite}
+@keyframes glitch{0%,92%,100%{transform:none}93%{transform:translateX(-4px);text-shadow:4px 0 #2f9,-4px 0 #f21}95%{transform:translateX(3px) skewX(-12deg)}}
+.flash{animation:flash .9s}
+@keyframes flash{30%{border-color:#2f9;box-shadow:0 0 24px #2f9}}
+#talk{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 38px #f21;transform:scale(1.03)}}
+#wave{height:56px;max-width:420px}
+@media(prefers-reduced-motion:reduce){*,body::before,body::after{animation:none!important}}`;
+  document.head.appendChild(style);
+
+  const wave = document.createElement("canvas");
+  wave.id = "wave"; wave.width = 600; wave.height = 80;
+  $("hud").after(wave);
+  const w = wave.getContext("2d");
+
+  const bg = document.createElement("canvas");
+  bg.style.cssText = "position:fixed;inset:0;width:100%;height:100%;max-width:none;z-index:-1;pointer-events:none";
+  document.body.appendChild(bg);
+  const b = bg.getContext("2d");
+  const size = () => { bg.width = innerWidth; bg.height = innerHeight; };
+  addEventListener("resize", size); size();
+
+  const dots = Array.from({ length: 45 }, () => ({ x: Math.random(), y: Math.random(), vx: (Math.random() - .5) / 1500, vy: (Math.random() - .5) / 1500 }));
+  let sparks = [], level = 0;
+
+  addEventListener("pointerdown", e => {
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * 6.283, s = 2 + Math.random() * 4;
+      sparks.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1 });
+    }
+  });
+  $("hud").onclick = () => { blocked = false; listen(); };
+  new MutationObserver(() => {
+    const p = document.querySelector(".panel");
+    p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash");
+  }).observe($("log"), { childList: true });
+
+  function frame(t) {
+    const goal = { STANDBY: .08, LISTENING: .35, THINKING: .55, SPEAKING: 1 }[mode];
+    level += (goal - level) * .08;
+
+    w.clearRect(0, 0, 600, 80);
+    w.fillStyle = mode === "LISTENING" ? "#2f9" : "#f43";
+    for (let i = 0; i < 50; i++) {
+      const h = 4 + Math.abs(Math.sin(t / 130 + i * .7) * Math.sin(t / 310 + i * .23)) * 70 * level * Math.sin((i + .5) / 50 * Math.PI);
+      w.fillRect(i * 12 + 3, 40 - h / 2, 5, h);
+    }
+
+    b.clearRect(0, 0, bg.width, bg.height);
+    b.fillStyle = "#f43";
+    dots.forEach((d, i) => {
+      d.x = (d.x + d.vx * (1 + level * 4) + 1) % 1;
+      d.y = (d.y + d.vy * (1 + level * 4) + 1) % 1;
+      const x = d.x * bg.width, y = d.y * bg.height;
+      b.fillRect(x - 1, y - 1, 2, 2);
+      for (const q of dots.slice(i + 1)) {
+        const qx = q.x * bg.width, qy = q.y * bg.height, dist = Math.hypot(x - qx, y - qy);
+        if (dist > 100) continue;
+        b.strokeStyle = `rgba(255,70,50,${(1 - dist / 100) * .35})`;
+        b.beginPath(); b.moveTo(x, y); b.lineTo(qx, qy); b.stroke();
+      }
+    });
+    sparks = sparks.filter(s => (s.life -= .03) > 0);
+    for (const s of sparks) {
+      s.x += s.vx; s.y += s.vy;
+      b.fillStyle = `rgba(80,255,170,${s.life})`;
+      b.fillRect(s.x, s.y, 3, 3);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
 </body></html>
