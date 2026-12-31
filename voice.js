@@ -88,7 +88,7 @@ say = async function (t) {
     const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/4BoDaQ6aygOP6fpsUmJe", {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({ text: t, model_id: "eleven_multilingual_v2" })
+      body: JSON.stringify({ text: t, model_id: "eleven_flash_v2_5" })
     });
     if (!r.ok) throw Error("ElevenLabs error " + r.status);
     player.src = URL.createObjectURL(await r.blob());
