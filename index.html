@@ -1,16 +1,21 @@
 <!doctype html><!-- MIT License. Free to use, change and share. -->
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#000000"><title>Assistant</title><link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000"><title>Ultron</title><link rel="manifest" href="manifest.json">
 <style>
-body{margin:0;background:#050000;color:#ff6a5c;font-family:monospace;text-align:center;padding:16px}
-#orb{width:250px;height:250px;margin:24px auto;border-radius:50%;border:3px solid #2f9;border-left-color:transparent;position:relative;animation:spin 8s linear infinite;box-shadow:inset 0 0 60px #f21}
-#orb.on{animation-duration:1.5s;box-shadow:inset 0 0 110px #f21,0 0 40px #f21}
-@keyframes spin{to{transform:rotate(360deg)}}
-button,input{font:inherit;background:#200;color:#fff;border:1px solid #f43;border-radius:8px;padding:12px;margin:4px}
-input{width:85%}#log{min-height:80px}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 30%,#2a0303,#000 70%);color:#ff6a5c;font-family:monospace;text-align:center;padding:16px;box-sizing:border-box}
+#title{letter-spacing:.6em;text-transform:uppercase;text-shadow:0 0 16px #f21;margin:8px}
+#clock{color:#2f9;font-size:13px}
+canvas{width:100%;max-width:360px;display:block;margin:8px auto}
+#log{min-height:70px;border:1px solid #611;border-radius:8px;padding:12px;margin:8px 0;background:#1004}
+button,input{font:inherit;background:#200;color:#fff;border:1px solid #f43;border-radius:30px;padding:12px;margin:4px}
+#talk{width:70%;font-size:18px;box-shadow:0 0 20px #f21}
+input{width:85%}
+.q{font-size:12px;padding:8px 12px}
 </style></head><body>
-<h2 id="title"></h2><div id="orb"></div><div id="log">Tap Talk and speak</div>
-<button id="talk">🎤 Talk</button><br><input id="text" placeholder="or type a command, then press Enter">
+<h2 id="title"></h2><div id="clock"></div><canvas id="hud" width="600" height="600"></canvas><div id="log">Systems online. Tap Talk.</div>
+<button id="talk">🎤 TALK</button>
+<div><button class="q" data-c="open youtube">YouTube</button><button class="q" data-c="open whatsapp">WhatsApp</button><button class="q" data-c="open maps">Maps</button><button class="q" data-c="time">Time</button></div>
+<input id="text" placeholder="or type a command, then press Enter">
 <details><summary>Settings</summary>
 <input id="name" placeholder="Assistant name">
 <input id="url" placeholder="AI chat completions URL (OpenAI-compatible)">
@@ -19,9 +24,27 @@ input{width:85%}#log{min-height:80px}
 <p>Commands: open youtube · search … · play … · call 98xxxxxxxx · message … · time</p></details>
 <script>
 const $=id=>document.getElementById(id);
-for(const k of ["name","url","model","key"]){$(k).value=localStorage.getItem(k)||(k=="name"?"Nova":"");$(k).onchange=()=>{localStorage.setItem(k,$(k).value);title()}}
+for(const k of ["name","url","model","key"]){let v=localStorage.getItem(k)||"";if(k=="name"&&(!v||v=="Nova"))v="Ultron";$(k).value=v;$(k).onchange=()=>{localStorage.setItem(k,$(k).value);title()}}
 function title(){document.title=$("title").textContent=$("name").value}title();
-function say(t){$("log").textContent=t;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+setInterval(()=>$("clock").textContent=new Date().toLocaleString(),1000);
+let mode="STANDBY";
+const x=$("hud").getContext("2d");
+function arc(r,a,len,col,w){x.beginPath();x.arc(300,300,r,a,a+len);x.strokeStyle=col;x.lineWidth=w;x.stroke()}
+function draw(ms){
+  const live=mode!="STANDBY",t=ms/1000*(live?3:1);
+  x.clearRect(0,0,600,600);
+  const g=x.createRadialGradient(300,300,0,300,300,140+Math.sin(t*3)*15);
+  g.addColorStop(0,"#ff5040");g.addColorStop(.5,"#900a");g.addColorStop(1,"#0000");
+  x.fillStyle=g;x.fillRect(0,0,600,600);
+  for(let i=0;i<60;i++)arc(280,i*Math.PI/30+t*.1,.02,"#f43",i%5?8:20);
+  arc(250,t*.6,2,"#2f9",4);arc(250,t*.6+3.14,1.2,"#2f9",4);
+  arc(215,-t*.9,4,"#f43",2);arc(185,t*1.4,1.5,"#f76",10);arc(160,-t*.4,5,"#a22",2);arc(115,0,6.3,"#fa6",2);
+  for(let i=0;i<72;i++){const a=i*Math.PI/36,h=live?Math.abs(Math.sin(t*4+i*.7))*30:4;x.beginPath();x.moveTo(300+Math.cos(a)*122,300+Math.sin(a)*122);x.lineTo(300+Math.cos(a)*(122+h),300+Math.sin(a)*(122+h));x.strokeStyle="#f65";x.lineWidth=3;x.stroke()}
+  x.fillStyle="#fff";x.textAlign="center";x.font="bold 26px monospace";x.fillText(mode,300,309);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+function say(t){$("log").textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.pitch=.6;u.onstart=()=>mode="SPEAKING";u.onend=()=>mode="STANDBY";speechSynthesis.speak(u)}
 function go(u,label){$("log").innerHTML="";const a=document.createElement("a");a.href=u;a.target="_blank";a.textContent="▶ Tap to "+label;a.style.color="#2f9";$("log").append(a);window.open(u,"_blank")}
 const sites={youtube:"https://youtube.com",whatsapp:"https://wa.me/",instagram:"https://instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com"};
 async function run(c){
@@ -33,20 +56,21 @@ async function run(c){
   if(m=c.match(/^message (.+)/i))return go("https://wa.me/?text="+e(m[1]),"send on WhatsApp");
   if(/\btime\b/.test(l)&&l.length<25)return say(new Date().toLocaleTimeString());
   if(!$("url").value||!$("key").value)return say("Add an AI URL, model and key in Settings to chat with me.");
-  $("log").textContent="Thinking...";
+  $("log").textContent="Thinking...";mode="THINKING";
   try{
     const r=await fetch($("url").value,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+$("key").value},
       body:JSON.stringify({model:$("model").value,messages:[{role:"system",content:"You are "+$("name").value+", a brief, helpful assistant."},{role:"user",content:c}]})});
     if(!r.ok)throw Error("error "+r.status);
     say((await r.json()).choices[0].message.content);
-  }catch(x){say("AI request failed: "+x.message)}
+  }catch(err){mode="STANDBY";say("AI request failed: "+err.message)}
 }
+document.querySelectorAll(".q").forEach(b=>b.onclick=()=>run(b.dataset.c));
 $("text").onkeydown=ev=>{if(ev.key=="Enter"){run($("text").value);$("text").value=""}};
 $("talk").onclick=()=>{
   const S=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!S)return say("Voice input is not supported here. Please use Chrome.");
   const s=new S();s.lang="en-IN";
-  s.onstart=()=>$("orb").classList.add("on");s.onend=()=>$("orb").classList.remove("on");
-  s.onerror=x=>say("Mic error: "+x.error);s.onresult=x=>run(x.results[0][0].transcript);s.start();
+  s.onstart=()=>mode="LISTENING";s.onend=()=>{if(mode=="LISTENING")mode="STANDBY"};
+  s.onerror=v=>say("Mic error: "+v.error);s.onresult=v=>run(v.results[0][0].transcript);s.start();
 };
 </script></body></html>
