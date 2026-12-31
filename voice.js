@@ -11,7 +11,7 @@ function loadVoices() {
   pick.innerHTML = "";
   list.forEach(v => pick.add(new Option(v.name + " (" + v.lang + ")", v.name)));
   const saved = localStorage.getItem("voice");
-  const female = list.find(v => /female|samantha|zira|heera|veena/i.test(v.name));
+  const female = list.find(v => /\bmale\b|david|daniel|mark|ravi|rishi/i.test(v.name));
   if (list.some(v => v.name === saved)) pick.value = saved;
   else if (female) pick.value = female.name;
 }
