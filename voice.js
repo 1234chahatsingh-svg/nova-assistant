@@ -26,8 +26,8 @@ say = function (t) {
   const u = new SpeechSynthesisUtterance(t);
   const v = speechSynthesis.getVoices().find(v => v.name === pick.value);
   if (v) { u.voice = v; u.lang = v.lang; }
-  u.pitch = 0.3;
-  u.rate = 0.9;
+  u.pitch = 1;
+  u.rate = 1;
   speaking = true;
   mode = "SPEAKING";
   const done = () => { speaking = false; mode = "STANDBY"; awakeUntil = Date.now() + 12000; };
