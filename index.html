@@ -99,4 +99,5 @@ function listen(){
 $("talk").onclick=()=>{blocked=false;listen()};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&rec)rec.abort()});
 setInterval(listen,800);listen();
-</script></body></html>
+</script><script src="voice.js"></script>
+</body></html>
