@@ -2,18 +2,21 @@
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000"><title>Ultron</title><link rel="manifest" href="manifest.json">
 <style>
-body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 30%,#2a0303,#000 70%);color:#ff6a5c;font-family:monospace;text-align:center;padding:16px;box-sizing:border-box}
-#title{letter-spacing:.6em;text-transform:uppercase;text-shadow:0 0 16px #f21;margin:8px}
-#clock{color:#2f9;font-size:13px}
-canvas{width:100%;max-width:360px;display:block;margin:8px auto}
-#log{min-height:70px;border:1px solid #611;border-radius:8px;padding:12px;margin:8px 0;background:#1004}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 35%,#220303,#000 70%);color:#ff6a5c;font-family:monospace;text-align:center;padding:16px;box-sizing:border-box}
+#title{letter-spacing:.7em;text-transform:uppercase;text-align:left;text-shadow:0 0 16px #f21;margin:4px 0}
+.sub{text-align:left;font-size:11px;color:#a66;display:flex;justify-content:space-between}
+canvas{width:100%;max-width:420px;display:block;margin:0 auto}
+.panel{border:1px solid #611;border-left:3px solid #f43;border-radius:10px;padding:10px;margin:8px 0;background:#1006;text-align:left;animation:in .5s}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+#you{color:#fff;min-height:18px;margin-bottom:6px}#log{min-height:36px}
 button,input{font:inherit;background:#200;color:#fff;border:1px solid #f43;border-radius:30px;padding:12px;margin:4px}
-#talk{width:70%;font-size:18px;box-shadow:0 0 20px #f21}
-input{width:85%}
+#talk{width:70%;box-shadow:0 0 20px #f21}input{width:85%}
 </style></head><body>
-<h2 id="title"></h2><div id="clock"></div><canvas id="hud" width="600" height="600"></canvas><div id="log">Starting microphone...</div>
+<h2 id="title"></h2><div class="sub"><span>NEURAL INTERFACE · ONLINE</span><span id="clock"></span></div>
+<canvas id="hud" width="600" height="600"></canvas>
+<div class="panel"><small>YOU</small><div id="you">—</div><small>ASSISTANT</small><div id="log">Starting microphone...</div></div>
 <button id="talk">🎤 START LISTENING</button>
-<input id="text" placeholder="or type a command, then press Enter">
+<input id="text" placeholder="Type a command...">
 <details><summary>Settings</summary>
 <input id="name" placeholder="Assistant name">
 <input id="url" placeholder="AI chat completions URL (OpenAI-compatible)">
@@ -24,30 +27,42 @@ input{width:85%}
 const $=id=>document.getElementById(id);
 for(const k of ["name","url","model","key"]){let v=localStorage.getItem(k)||"";if(k=="name"&&(!v||v=="Nova"))v="Ultron";$(k).value=v;$(k).onchange=()=>{localStorage.setItem(k,$(k).value);title()}}
 function title(){document.title=$("title").textContent=$("name").value}title();
-setInterval(()=>$("clock").textContent=new Date().toLocaleString(),1000);
-let mode="STANDBY";
+setInterval(()=>$("clock").textContent=new Date().toLocaleTimeString(),1000);
+let mode="STANDBY",energy=0,clockT=0,prev=0;
 const x=$("hud").getContext("2d");
-function arc(r,a,len,col,w){x.beginPath();x.arc(300,300,r,a,a+len);x.strokeStyle=col;x.lineWidth=w;x.stroke()}
+const N=1600,pts=[];
+for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;pts.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+function ring(r,a,len,col,w){x.beginPath();x.arc(300,300,r,a,a+len);x.strokeStyle=col;x.lineWidth=w;x.stroke()}
 function draw(ms){
-  const live=mode!="STANDBY",t=ms/1000*(live?3:1);
-  x.clearRect(0,0,600,600);
-  const g=x.createRadialGradient(300,300,0,300,300,140+Math.sin(t*3)*15);
-  g.addColorStop(0,"#ff5040");g.addColorStop(.5,"#900a");g.addColorStop(1,"#0000");
+  const dt=Math.min(.05,(ms-prev)/1000);prev=ms;
+  const target={STANDBY:0,LISTENING:.35,THINKING:.7,SPEAKING:1}[mode];
+  energy+=(target-energy)*.08;clockT+=dt*(1+energy*2.5);const t=clockT;
+  x.globalCompositeOperation="source-over";x.clearRect(0,0,600,600);
+  const g=x.createRadialGradient(300,300,0,300,300,290);
+  g.addColorStop(0,"rgba(255,40,20,"+(.45+energy*.3)+")");g.addColorStop(.55,"rgba(120,0,0,.18)");g.addColorStop(1,"rgba(0,0,0,0)");
   x.fillStyle=g;x.fillRect(0,0,600,600);
-  for(let i=0;i<60;i++)arc(280,i*Math.PI/30+t*.1,.02,"#f43",i%5?8:20);
-  arc(250,t*.6,2,"#2f9",4);arc(250,t*.6+3.14,1.2,"#2f9",4);
-  arc(215,-t*.9,4,"#f43",2);arc(185,t*1.4,1.5,"#f76",10);arc(160,-t*.4,5,"#a22",2);arc(115,0,6.3,"#fa6",2);
-  for(let i=0;i<72;i++){const a=i*Math.PI/36,h=live?Math.abs(Math.sin(t*4+i*.7))*30:4;x.beginPath();x.moveTo(300+Math.cos(a)*122,300+Math.sin(a)*122);x.lineTo(300+Math.cos(a)*(122+h),300+Math.sin(a)*(122+h));x.strokeStyle="#f65";x.lineWidth=3;x.stroke()}
-  x.fillStyle="#fff";x.textAlign="center";x.font="bold 26px monospace";x.fillText(mode,300,309);
+  for(let i=0;i<4;i++){ring(200+i*27,t*(i%2?-.3:.25)+i,1.5+i,"rgba(255,70,50,.3)",1.5)}
+  const wave=(t*.35)%1;ring(170+wave*120,0,6.3,"rgba(255,80,60,"+(.35*(1-wave))+")",2);
+  x.globalCompositeOperation="lighter";
+  const cy=Math.cos(t*.5),sy=Math.sin(t*.5),cx=Math.cos(.4),sx=Math.sin(.4);
+  for(const [px,py,pz] of pts){
+    const n=Math.sin(px*2.3+t*1.3)*Math.sin(py*2.7-t)+Math.sin(pz*3.1+t*1.7)*.6;
+    const R=135*(1+n*(.13+energy*.16))*(1+Math.sin(t*9)*energy*.05);
+    const a=px*cy+pz*sy,b=pz*cy-px*sy,c=py*cx-b*sx,d=py*sx+b*cx,k=1+d*.25;
+    x.fillStyle="rgba(255,"+Math.round(50+(d+1)*60+n*30)+",40,"+(.35+(d+1)*.3)+")";
+    x.fillRect(300+a*R*k,300+c*R*k,2.6*k,2.6*k);
+  }
+  x.globalCompositeOperation="source-over";
+  x.fillStyle="#f65";x.textAlign="center";x.font="20px monospace";x.fillText("● "+mode,300,585);
   requestAnimationFrame(draw);
 }
 requestAnimationFrame(draw);
 let speaking=false;
 function say(t){$("log").textContent=t;speechSynthesis.cancel();if(rec)rec.abort();const u=new SpeechSynthesisUtterance(t);u.pitch=.6;speaking=true;mode="SPEAKING";const done=()=>{speaking=false;mode="STANDBY"};u.onend=done;u.onerror=done;speechSynthesis.speak(u);setTimeout(done,Math.min(30000,2000+t.length*90))}
-function go(u,label){$("log").textContent="Opening: "+label;if(rec)rec.abort();location.href=u}
+function go(u,label){$("log").textContent="Opening "+label+"...";if(rec)rec.abort();mode="THINKING";setTimeout(()=>{mode="STANDBY";location.href=u},600)}
 const sites={youtube:"https://www.youtube.com",whatsapp:"https://wa.me/",instagram:"https://www.instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com",google:"https://www.google.com"};
 async function run(c){
-  c=c.trim().replace(/[.?!]+$/,"");
+  c=c.trim().replace(/[.?!]+$/,"");$("you").textContent=c;
   const n=$("name").value.toLowerCase();let named=false;
   if(n&&c.toLowerCase().replace(/^(hey|ok) /,"").startsWith(n)){named=true;c=c.slice(c.toLowerCase().indexOf(n)+n.length).replace(/^[ ,]+/,"")}
   const l=c.toLowerCase(),e=encodeURIComponent;let m;
@@ -57,7 +72,8 @@ async function run(c){
   if(m=c.match(/^call ([+\d\s]+)$/i))return go("tel:"+m[1].replace(/\s/g,""),"dialer");
   if(m=c.match(/^message (.+)/i))return go("https://wa.me/?text="+e(m[1]),"WhatsApp");
   if(/\btime\b/.test(l)&&l.length<25)return say(new Date().toLocaleTimeString());
-  if(!named){$("log").textContent="Heard: "+c;return}
+  if(named&&/are you there|^hello|^hi$|^$/.test(l))return say("I am here.");
+  if(!named){$("log").textContent="Say my name first to chat.";return}
   if(!$("url").value||!$("key").value)return say("Add an AI URL, model and key in Settings to chat with me.");
   $("log").textContent="Thinking...";mode="THINKING";
   try{
@@ -72,7 +88,7 @@ const S=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,blocked=false;
 function listen(){
   if(!S){$("log").textContent="Voice input is not supported here. Please use Chrome.";return}
-  if(rec||speaking||blocked||document.hidden)return;
+  if(rec||speaking||blocked||document.hidden||mode=="THINKING")return;
   const s=new S();s.lang="en-IN";rec=s;
   s.onstart=()=>{mode="LISTENING";$("talk").style.display="none";if($("log").textContent.startsWith("Starting"))$("log").textContent="Listening. Just speak."};
   s.onresult=v=>run(v.results[0][0].transcript);
