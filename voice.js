@@ -103,6 +103,49 @@ say = async function (t) {
   }
 };
 
+// Direct commands (no wake word) and several tasks in one sentence
+const isTask = c => /^(open|search|play|call|message)\b/i.test(c);
+
+function tidy(part) {
+  let c = part.trim().replace(/[.?!]+$/, "");
+  c = c.replace(/^(?:(?:hey|ok|okay|ultron|altron|please|can you|could you|will you|just)\b[ ,]*)+/i, "");
+  const hi = c.match(/^(.+?) (?:open karo|kholo|khol do|chalu karo)$/i);
+  return hi ? "open " + hi[1] : c;
+}
+
+function nextTask() {
+  const q = JSON.parse(sessionStorage.getItem("queue") || "[]");
+  if (!q.length || speaking || document.hidden) return;
+  const c = q.shift();
+  sessionStorage.setItem("queue", JSON.stringify(q));
+  baseRun(c);
+}
+window.addEventListener("pageshow", () => setTimeout(nextTask, 700));
+document.addEventListener("visibilitychange", () => setTimeout(nextTask, 700));
+
+run = async function (text) {
+  $("you").textContent = text;
+  const named = /\b(ultron|altron|ultran)\b/i.test(text);
+  const parts = text.split(/\s+(?:and then|and|then|aur)\s+(?=(?:open|search|play|call|message|tell|what)\b)/i).map(tidy);
+  const tasks = [], answers = [], other = [];
+  for (const c of parts) {
+    const hit = talk.find(([r]) => r.test(c.toLowerCase()));
+    if (isTask(c)) tasks.push(c);
+    else if (/\btime\b/i.test(c)) answers.push(new Date().toLocaleTimeString());
+    else if (hit) answers.push(typeof hit[1] === "function" ? hit[1]() : hit[1]);
+    else if (c) other.push(c);
+  }
+  if (!tasks.length && !answers.length) {
+    if (named && !other.length) return say("Yes?");
+    if (other.length && (named || Date.now() < awakeUntil)) return baseRun($("name").value + " " + other.join(" and "));
+    $("log").textContent = "Heard: " + text;
+    return;
+  }
+  sessionStorage.setItem("queue", JSON.stringify(tasks));
+  if (answers.length) say(answers.join(". "));
+  const wait = setInterval(() => { if (!speaking) { clearInterval(wait); nextTask(); } }, 100);
+};
+
 $("text").onkeydown = ev => {
   if (ev.key === "Enter") {
     awakeUntil = Date.now() + 1000;
