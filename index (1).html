@@ -315,4 +315,63 @@ window.fetch = async (url, opt) => {
   return r;
 };
 </script>
+<script>
+// Jarvis skills: memory, reminders, maths, weather, daily briefing
+const load = (k, d = []) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+chat.push(...load("chat"));
+addEventListener("pagehide", () => save("chat", chat));
+
+const aiFetch = window.fetch;
+window.fetch = async (url, opt) => {
+  if (!url || url !== $("url").value) return aiFetch(url, opt);
+  const body = JSON.parse(opt.body);
+  body.messages[0].content += " Now: " + new Date().toString() + ". Facts the user asked you to remember: " + (load("facts").join("; ") || "none") + ". Answer in short spoken sentences.";
+  const r = await aiFetch(url, { ...opt, body: JSON.stringify(body) });
+  setTimeout(() => save("chat", chat), 500);
+  return r;
+};
+
+async function weather(city) {
+  try {
+    city = city || localStorage.getItem("city");
+    if (!city) return "Say, weather in, and your city name, once.";
+    const g = await (await netFetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(city))).json();
+    const p = g.results[0];
+    const w = await (await netFetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,precipitation`)).json();
+    localStorage.setItem("city", city);
+    return `It is ${Math.round(w.current.temperature_2m)} degrees in ${p.name}${w.current.precipitation > 0 ? ", with rain" : ""}.`;
+  } catch (e) { return "I could not get the weather."; }
+}
+
+const jarvisNext = run;
+run = async function (text) {
+  const c = tidy(text), reply = t => { $("you").textContent = c; say(t); };
+  let m;
+  if ((m = c.match(/^remember (?:that )?(.+)/i))) { save("facts", [...load("facts"), m[1]]); return reply("I will remember that."); }
+  if (/^what do you remember/i.test(c)) return reply(load("facts").join(". ") || "Nothing yet.");
+  if (/^forget everything/i.test(c)) { save("facts", []); save("chat", []); chat.length = 0; return reply("Memory cleared."); }
+  if ((m = c.match(/^(?:remind me|set (?:a )?timer)(?: to (.+?))? (?:in|for|after) (\d+) (second|minute|hour)s?(?: to (.+))?$/i))) {
+    const ms = m[2] * { second: 1e3, minute: 6e4, hour: 36e5 }[m[3].toLowerCase()];
+    save("reminders", [...load("reminders"), { at: Date.now() + ms, what: m[1] || m[4] || "your timer is done" }]);
+    return reply(`Done. ${m[2]} ${m[3]}${m[2] == 1 ? "" : "s"}.`);
+  }
+  if ((m = c.match(/^(?:calculate|what is|what's) ([\d\s.+\-*\/x×÷()]*\d[\d\s.+\-*\/x×÷()]*)$/i)) && /[+\-*\/x×÷]/i.test(m[1])) {
+    try { return reply("That is " + Function("return " + m[1].replace(/[x×]/gi, "*").replace(/÷/g, "/"))()); } catch (e) {}
+  }
+  if ((m = c.match(/\bweather(?: in (.+))?/i))) return reply(await weather(m[1]));
+  if (/^(good morning|daily briefing|brief me)/i.test(c)) {
+    const due = load("reminders").map(r => r.what).join(", ");
+    return reply(`Good day. It is ${new Date().toLocaleString("en-IN", { weekday: "long", hour: "numeric", minute: "2-digit" })}. ${await weather()} ${due ? "Pending reminders: " + due : "No pending reminders."}`);
+  }
+  return jarvisNext(text);
+};
+
+setInterval(() => {
+  const all = load("reminders"), due = all.filter(r => r.at <= Date.now());
+  if (!due.length || speaking) return;
+  save("reminders", all.filter(r => !due.includes(r)));
+  say("Reminder: " + due.map(r => r.what).join(". "));
+}, 1000);
+</script>
 </body></html>
