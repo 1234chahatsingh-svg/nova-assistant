@@ -64,7 +64,7 @@ function draw(ms){
 requestAnimationFrame(draw);
 let speaking=false;
 function say(t){$("log").textContent=t;speechSynthesis.cancel();if(rec)rec.abort();const u=new SpeechSynthesisUtterance(t);u.pitch=.6;speaking=true;mode="SPEAKING";const done=()=>{speaking=false;mode="STANDBY"};u.onend=done;u.onerror=done;speechSynthesis.speak(u);setTimeout(done,Math.min(30000,2000+t.length*90))}
-function go(u,label){$("log").textContent="Opening "+label+"...";if(rec)rec.abort();mode="THINKING";setTimeout(()=>{mode="STANDBY";location.href=u},600)}
+function go(u,label){$("log").textContent="Opening "+label+"...";if(rec)rec.abort();mode="THINKING";setTimeout(()=>{mode="STANDBY";location.href=u},80)}
 const sites={youtube:"https://www.youtube.com",whatsapp:"https://wa.me/",instagram:"https://www.instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com",google:"https://www.google.com"};
 async function run(c){
   c=c.trim().replace(/[.?!]+$/,"");$("you").textContent=c;
