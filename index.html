@@ -96,7 +96,7 @@ function listen(){
   if(rec||speaking||blocked||document.hidden||mode=="THINKING")return;
   const s=new S();s.lang="en-IN";rec=s;
   s.onstart=()=>{mode="LISTENING";$("talk").style.display="none";if($("log").textContent.startsWith("Starting"))$("log").textContent="Listening. Just speak."};
-  s.continuous=true;s.onresult=v=>run(v.results[v.resultIndex][0].transcript);
+  s.continuous=false;s.onresult=v=>run(v.results[v.resultIndex][0].transcript);
   s.onerror=v=>{if(v.error=="not-allowed"||v.error=="service-not-allowed"){blocked=true;$("talk").style.display="";$("log").textContent="Allow the microphone, then tap Start Listening once."}};
   s.onend=()=>{rec=null;if(mode=="LISTENING")mode="STANDBY"};
   try{s.start()}catch(err){rec=null}
