@@ -1,0 +1,52 @@
+<!doctype html><!-- MIT License. Free to use, change and share. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000"><title>Assistant</title><link rel="manifest" href="manifest.json">
+<style>
+body{margin:0;background:#050000;color:#ff6a5c;font-family:monospace;text-align:center;padding:16px}
+#orb{width:250px;height:250px;margin:24px auto;border-radius:50%;border:3px solid #2f9;border-left-color:transparent;position:relative;animation:spin 8s linear infinite;box-shadow:inset 0 0 60px #f21}
+#orb.on{animation-duration:1.5s;box-shadow:inset 0 0 110px #f21,0 0 40px #f21}
+@keyframes spin{to{transform:rotate(360deg)}}
+button,input{font:inherit;background:#200;color:#fff;border:1px solid #f43;border-radius:8px;padding:12px;margin:4px}
+input{width:85%}#log{min-height:80px}
+</style></head><body>
+<h2 id="title"></h2><div id="orb"></div><div id="log">Tap Talk and speak</div>
+<button id="talk">🎤 Talk</button><br><input id="text" placeholder="or type a command, then press Enter">
+<details><summary>Settings</summary>
+<input id="name" placeholder="Assistant name">
+<input id="url" placeholder="AI chat completions URL (OpenAI-compatible)">
+<input id="model" placeholder="Model name">
+<input id="key" type="password" placeholder="Your API key">
+<p>Commands: open youtube · search … · play … · call 98xxxxxxxx · message … · time</p></details>
+<script>
+const $=id=>document.getElementById(id);
+for(const k of ["name","url","model","key"]){$(k).value=localStorage.getItem(k)||(k=="name"?"Nova":"");$(k).onchange=()=>{localStorage.setItem(k,$(k).value);title()}}
+function title(){document.title=$("title").textContent=$("name").value}title();
+function say(t){$("log").textContent=t;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+function go(u,label){$("log").innerHTML="";const a=document.createElement("a");a.href=u;a.target="_blank";a.textContent="▶ Tap to "+label;a.style.color="#2f9";$("log").append(a);window.open(u,"_blank")}
+const sites={youtube:"https://youtube.com",whatsapp:"https://wa.me/",instagram:"https://instagram.com",gmail:"https://mail.google.com",maps:"https://maps.google.com"};
+async function run(c){
+  c=c.trim();const l=c.toLowerCase(),e=encodeURIComponent;let m;
+  if(m=l.match(/^open (\w+)/)){if(sites[m[1]])return go(sites[m[1]],"open "+m[1])}
+  if(m=c.match(/^search (.+)/i))return go("https://google.com/search?q="+e(m[1]),"search");
+  if(m=c.match(/^play (.+)/i))return go("https://youtube.com/results?search_query="+e(m[1]),"play");
+  if(m=c.match(/^call ([+\d\s]+)/i))return go("tel:"+m[1].replace(/\s/g,""),"call");
+  if(m=c.match(/^message (.+)/i))return go("https://wa.me/?text="+e(m[1]),"send on WhatsApp");
+  if(/\btime\b/.test(l)&&l.length<25)return say(new Date().toLocaleTimeString());
+  if(!$("url").value||!$("key").value)return say("Add an AI URL, model and key in Settings to chat with me.");
+  $("log").textContent="Thinking...";
+  try{
+    const r=await fetch($("url").value,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+$("key").value},
+      body:JSON.stringify({model:$("model").value,messages:[{role:"system",content:"You are "+$("name").value+", a brief, helpful assistant."},{role:"user",content:c}]})});
+    if(!r.ok)throw Error("error "+r.status);
+    say((await r.json()).choices[0].message.content);
+  }catch(x){say("AI request failed: "+x.message)}
+}
+$("text").onkeydown=ev=>{if(ev.key=="Enter"){run($("text").value);$("text").value=""}};
+$("talk").onclick=()=>{
+  const S=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!S)return say("Voice input is not supported here. Please use Chrome.");
+  const s=new S();s.lang="en-IN";
+  s.onstart=()=>$("orb").classList.add("on");s.onend=()=>$("orb").classList.remove("on");
+  s.onerror=x=>say("Mic error: "+x.error);s.onresult=x=>run(x.results[0][0].transcript);s.start();
+};
+</script></body></html>
