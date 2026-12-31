@@ -639,4 +639,44 @@ setInterval(() => {
 })();
 </script>
 
+<script>
+// Extra skills: to-do list, system status, directions, news, help
+(() => {
+  const next = run;
+  run = async function (text) {
+    const c = tidy(text), reply = t => { $("you").textContent = c; say(t); };
+    const tasks = load("todos");
+    let m;
+    if ((m = c.match(/^add (.+?) (?:to|in) (?:my )?(?:to[- ]?do(?: list)?|task list|list|tasks)$/i))) {
+      save("todos", [...tasks, m[1]]);
+      return reply("Added " + m[1] + ". " + (tasks.length + 1) + " pending.");
+    }
+    if (/^(?:show|read|what is|what's|what are)(?: on| in)? my (?:to[- ]?do(?: list)?|tasks?(?: list)?|list)$/i.test(c))
+      return reply(tasks.length ? tasks.map((t, i) => (i + 1) + ", " + t).join(". ") : "Your list is empty.");
+    if ((m = c.match(/^(?:done|finish|complete|remove) task (\d+)$/i))) {
+      const gone = tasks.splice(m[1] - 1, 1)[0];
+      if (!gone) return reply("There is no task with that number.");
+      save("todos", tasks);
+      return reply("Completed: " + gone + ".");
+    }
+    if (/^(?:system )?status(?: report)?$|^battery(?: status| level)?$/i.test(c)) {
+      let power = "Battery level is not available";
+      try { const b = await navigator.getBattery(); power = "Battery at " + Math.round(b.level * 100) + " percent" + (b.charging ? ", charging" : ""); } catch (e) {}
+      return reply(power + ". Network " + (navigator.onLine ? "online" : "offline") + ". " + tasks.length + " tasks pending.");
+    }
+    if ((m = c.match(/^(?:navigate|directions|take me) to (.+)/i))) {
+      $("you").textContent = c;
+      return open_("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(m[1]), "see the route");
+    }
+    if (/^(?:show |tell me |open )?(?:the )?(?:latest )?news$/i.test(c)) {
+      $("you").textContent = c;
+      return open_("https://news.google.com", "read the news");
+    }
+    if (/^(?:help|what can you do)$/i.test(c))
+      return reply("I can manage your to do list, set reminders, do maths, check weather and battery, give directions, open apps, and answer questions.");
+    return next(text);
+  };
+})();
+</script>
+
 </body></html>
