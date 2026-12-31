@@ -103,6 +103,19 @@ say = async function (t) {
   }
 };
 
+// Free answers from Wikipedia when no AI key is set
+async function lookup(c) {
+  const q = c.replace(/^(?:(?:what|who|where) (?:is|are|was|were)|tell me about|explain)\s+/i, "");
+  try {
+    const r = await fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&gsrsearch=" + encodeURIComponent(q));
+    const data = await r.json();
+    const page = data.query && Object.values(data.query.pages)[0];
+    say(page && page.extract ? "From Wikipedia: " + page.extract : "I could not find that. Add a free AI key in Settings so I can answer anything.");
+  } catch (err) {
+    say("I could not connect to the internet.");
+  }
+}
+
 // Direct commands (no wake word) and several tasks in one sentence
 const isTask = c => /^(open|search|play|call|message)\b/i.test(c);
 
