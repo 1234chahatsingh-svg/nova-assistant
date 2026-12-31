@@ -150,7 +150,7 @@ run = async function (text) {
   }
   if (!tasks.length && !answers.length) {
     if (named && !other.length) return say("Yes?");
-    if (other.length && (named || Date.now() < awakeUntil)) return baseRun($("name").value + " " + other.join(" and "));
+    if (other.length && (named || Date.now() < awakeUntil || /^(what|who|where|when|why|how|tell|explain)\b/i.test(other[0]))) return baseRun($("name").value + " " + other.join(" and "));
     $("log").textContent = "Heard: " + text;
     return;
   }
