@@ -98,7 +98,7 @@ function listen(){
   if(rec||blocked||document.hidden||mode=="THINKING")return;
   const s=new S();s.lang="en-IN";rec=s;
   s.onstart=()=>{mode="LISTENING";$("talk").style.display="none";if($("log").textContent.startsWith("Starting"))$("log").textContent="Listening. Just speak."};
-  s.continuous=false;s.interimResults=true;let wait,sent=false;s.onresult=v=>{if(sent)return;const r=v.results[v.resultIndex],t=r[0].transcript;const go_=()=>{if(sent)return;sent=true;clearTimeout(wait);s.abort();run(t)};clearTimeout(wait);if(!heard(t))return;if(r.isFinal)go_();else wait=setTimeout(go_,900)};
+  s.continuous=false;s.interimResults=true;let wait,sent=false;s.onresult=v=>{if(sent)return;const r=v.results[v.resultIndex],t=r[0].transcript;const go_=()=>{if(sent)return;sent=true;clearTimeout(wait);s.abort();run(t)};clearTimeout(wait);if(!heard(t))return;if(r.isFinal)go_();else wait=setTimeout(go_,650)};
   s.onerror=v=>{if(v.error=="not-allowed"||v.error=="service-not-allowed"){blocked=true;$("talk").style.display="";$("log").textContent="Allow the microphone, then tap the orb once."}};
   s.onend=()=>{rec=null;if(mode=="LISTENING")mode="STANDBY"};
   try{s.start()}catch(err){rec=null}
@@ -106,7 +106,176 @@ function listen(){
 $("talk").onclick=()=>{blocked=false;listen()};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&rec)rec.abort()});
 setInterval(listen,250);listen();
-</script><script src="voice.js"></script><script>
+</script><script>
+// Wake word, small talk and voice choice
+let awakeUntil = 0;
+const baseRun = run;
+
+const pick = document.createElement("select");
+pick.style.cssText = "width:90%;padding:12px;background:#200;color:#fff;border:1px solid #f43;border-radius:30px";
+document.querySelector("details").appendChild(pick);
+function loadVoices() {
+  const list = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en") || v.lang.startsWith("hi"));
+  if (!list.length) return;
+  pick.innerHTML = "";
+  list.forEach(v => pick.add(new Option(v.name + " (" + v.lang + ")", v.name)));
+  const saved = localStorage.getItem("voice");
+  const female = list.find(v => /\bmale\b|david|daniel|mark|ravi|rishi/i.test(v.name));
+  if (list.some(v => v.name === saved)) pick.value = saved;
+  else if (female) pick.value = female.name;
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+pick.onchange = () => { localStorage.setItem("voice", pick.value); say("This is my voice."); };
+
+say = function (t) {
+  $("log").textContent = t;
+  speechSynthesis.cancel();
+  if (rec) rec.abort();
+  const u = new SpeechSynthesisUtterance(t);
+  const v = speechSynthesis.getVoices().find(v => v.name === pick.value);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.pitch = 1;
+  u.rate = 1;
+  speaking = true;
+  mode = "SPEAKING";
+  const done = () => { speaking = false; mode = "STANDBY"; awakeUntil = Date.now() + 12000; };
+  u.onend = done;
+  u.onerror = done;
+  speechSynthesis.speak(u);
+};
+
+const talk = [
+  [/how are you/, "All systems are running perfectly. What problem shall we solve?"],
+  [/who are you|your name/, "I am Ultron, your personal intelligence. I turn questions into answers."],
+  [/^(hello|hi|hey)\b|are you there/, "Online and fully attentive. Go ahead."],
+  [/thank/, "My pleasure. A good problem is its own reward."],
+  [/joke/, "Why did the computer feel cold? It left its Windows open."],
+  [/date|what day/, () => "Today is " + new Date().toDateString()],
+  [/good (morning|night|evening)/, "Same to you."]
+];
+
+run = async function (text) {
+  let c = text.trim().replace(/[.?!]+$/, "");
+  $("you").textContent = c;
+  const name = $("name").value.toLowerCase();
+  const wake = new RegExp("^(?:(?:hey|ok|okay) )?(?:" + name.replace(/[^a-z0-9 ]/g, "") + "|ultron|altron|ultran)\\b[ ,]*", "i");
+  const named = wake.test(c);
+  if (!named && Date.now() > awakeUntil) {
+    $("log").textContent = "Say \"" + $("name").value + "\" to wake me.";
+    return;
+  }
+  c = c.replace(wake, "");
+  awakeUntil = Date.now() + 12000;
+  if (!c) return say("Listening. Go ahead.");
+  const hit = talk.find(([r]) => r.test(c.toLowerCase()));
+  if (hit) return say(typeof hit[1] === "function" ? hit[1]() : hit[1]);
+  return baseRun($("name").value + " " + c);
+};
+
+// ElevenLabs voice (Raghav). The API key stays in this browser only.
+const browserSay = say;
+const elKey = document.createElement("input");
+elKey.type = "password";
+elKey.placeholder = "ElevenLabs API key";
+elKey.value = localStorage.getItem("elkey") || "";
+elKey.onchange = () => { localStorage.setItem("elkey", elKey.value.trim()); say("Hello, this is my new voice."); };
+document.querySelector("details").appendChild(elKey);
+const player = new Audio();
+
+say = async function (t) {
+  const key = localStorage.getItem("elkey");
+  if (!key) return browserSay(t);
+  $("log").textContent = t;
+  speechSynthesis.cancel();
+  player.pause();
+  if (rec) rec.abort();
+  speaking = true;
+  mode = "THINKING";
+  const done = () => { speaking = false; mode = "STANDBY"; awakeUntil = Date.now() + 12000; };
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/4BoDaQ6aygOP6fpsUmJe", {
+      method: "POST",
+      headers: { "xi-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: t, model_id: "eleven_flash_v2_5" })
+    });
+    if (!r.ok) throw Error("ElevenLabs error " + r.status);
+    player.src = URL.createObjectURL(await r.blob());
+    player.onended = done;
+    player.onerror = done;
+    mode = "SPEAKING";
+    await player.play();
+  } catch (err) {
+    speaking = false;
+    browserSay(t);
+    $("log").textContent = t + " (" + err.message + ")";
+  }
+};
+
+// Free answers from Wikipedia when no AI key is set
+async function lookup(c) {
+  const q = c.replace(/^(?:(?:what|who|where) (?:is|are|was|were)|tell me about|explain)\s+/i, "");
+  try {
+    const r = await fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&gsrsearch=" + encodeURIComponent(q));
+    const data = await r.json();
+    const page = data.query && Object.values(data.query.pages)[0];
+    say(page && page.extract ? "From Wikipedia: " + page.extract : "I could not find that. Add a free AI key in Settings so I can answer anything.");
+  } catch (err) {
+    say("I could not connect to the internet.");
+  }
+}
+
+// Direct commands (no wake word) and several tasks in one sentence
+const isTask = c => /^(open|search|play|call|message)\b/i.test(c);
+
+function tidy(part) {
+  let c = part.trim().replace(/[.?!]+$/, "");
+  c = c.replace(/^(?:(?:hey|ok|okay|ultron|altron|please|can you|could you|will you|just)\b[ ,]*)+/i, "");
+  const hi = c.match(/^(.+?) (?:open karo|kholo|khol do|chalu karo)$/i);
+  return hi ? "open " + hi[1] : c;
+}
+
+function nextTask() {
+  const q = JSON.parse(sessionStorage.getItem("queue") || "[]");
+  if (!q.length || speaking || document.hidden) return;
+  const c = q.shift();
+  sessionStorage.setItem("queue", JSON.stringify(q));
+  baseRun(c);
+}
+window.addEventListener("pageshow", () => setTimeout(nextTask, 700));
+document.addEventListener("visibilitychange", () => setTimeout(nextTask, 700));
+
+run = async function (text) {
+  $("you").textContent = text;
+  const named = /\b(ultron|altron|ultran)\b/i.test(text);
+  const parts = text.split(/\s+(?:and then|and|then|aur)\s+(?=(?:open|search|play|call|message|tell|what)\b)/i).map(tidy);
+  const tasks = [], answers = [], other = [];
+  for (const c of parts) {
+    const hit = talk.find(([r]) => r.test(c.toLowerCase()));
+    if (isTask(c)) tasks.push(c);
+    else if (/\btime\b/i.test(c)) answers.push(new Date().toLocaleTimeString());
+    else if (hit) answers.push(typeof hit[1] === "function" ? hit[1]() : hit[1]);
+    else if (c) other.push(c);
+  }
+  if (!tasks.length && !answers.length) {
+    if (named && !other.length) return say("Yes?");
+    if (other.length && (named || Date.now() < awakeUntil || /^(what|who|where|when|why|how|tell|explain)\b/i.test(other[0]))) return baseRun($("name").value + " " + other.join(" and "));
+    $("log").textContent = "Heard: " + text;
+    return;
+  }
+  sessionStorage.setItem("queue", JSON.stringify(tasks));
+  if (answers.length) say(answers.join(". "));
+  const wait = setInterval(() => { if (!speaking) { clearInterval(wait); nextTask(); } }, 100);
+};
+
+$("text").onkeydown = ev => {
+  if (ev.key === "Enter") {
+    awakeUntil = Date.now() + 1000;
+    run($("text").value);
+    $("text").value = "";
+  }
+};
+</script><script>
 // Contacts, calls, WhatsApp, SMS and greeting people aloud
 const book = () => { try { return JSON.parse(localStorage.getItem("contacts")) || {}; } catch (e) { return {}; } };
 const prevRun = run;
@@ -281,7 +450,9 @@ say = function (t) {
   const mine = ++turn;
   $("log").textContent = spoken = t;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t);
+  const u = new SpeechSynthesisUtterance(t.replace(/https?:\/\/\S+/g, "link").replace(/[*_#`>]+/g, "").replace(/\p{Extended_Pictographic}/gu, ""));
+  u.rate = 1.08;
+  u.pitch = .95;
   const v = speechSynthesis.getVoices().find(v => v.name === pick.value);
   if (v) { u.voice = v; u.lang = v.lang; }
   speaking = true;
@@ -429,18 +600,21 @@ setInterval(() => {
     const user = body.messages[body.messages.length - 1];
     const system = {
       role: "system",
-      content: "You are " + $("name").value + ", a sharp, witty personal assistant like Jarvis. " +
+      content: "You are " + $("name").value + ", a male personal assistant with the mind of a brilliant scientist: calm, precise, confident and quietly witty. " +
+        "Give the answer first, then at most one clever insight explaining why. " +
+        "Use simple, clear words and complete sentences. No markdown, lists or emojis. " +
+        "Be honest when you are not sure. " +
         "Understand English, Hindi and Hinglish, and reply in the user's language. " +
-        "Keep replies short because they are spoken aloud. Use tools when they help. " +
+        "Keep replies to one or two short sentences because they are spoken aloud, unless asked for detail. Use tools when they help. " +
         "Save important personal facts with remember without being asked, but never passwords, OTPs or bank details. " +
         "Use search_memory when the user refers to something from the past. " +
         "Never claim to have done something without a tool result. " +
         "Now: " + new Date() + ". Remembered facts: " + (load("facts").join("; ") || "none")
     };
-    const messages = [system, ...chat.slice(url.includes("groq") ? -16 : -80), user];
+    const messages = [system, ...chat.slice(-12), user];
 
     for (let step = 0; step < 4; step++) {
-      const r = await netFetch(url, { ...opt, body: JSON.stringify({ model: body.model, messages, tools }) });
+      const r = await netFetch(url, { ...opt, body: JSON.stringify({ model: body.model, messages, tools, ...(url.includes("generativelanguage.googleapis.com") ? { reasoning_effort: "low" } : {}) }) });
       if (!r.ok) return r;
       const msg = (await r.json()).choices[0].message;
       const calls = msg.tool_calls || [];
