@@ -64,6 +64,45 @@ run = async function (text) {
   return baseRun($("name").value + " " + c);
 };
 
+// ElevenLabs voice (Raghav). The API key stays in this browser only.
+const browserSay = say;
+const elKey = document.createElement("input");
+elKey.type = "password";
+elKey.placeholder = "ElevenLabs API key";
+elKey.value = localStorage.getItem("elkey") || "";
+elKey.onchange = () => { localStorage.setItem("elkey", elKey.value.trim()); say("Hello, this is my new voice."); };
+document.querySelector("details").appendChild(elKey);
+const player = new Audio();
+
+say = async function (t) {
+  const key = localStorage.getItem("elkey");
+  if (!key) return browserSay(t);
+  $("log").textContent = t;
+  speechSynthesis.cancel();
+  player.pause();
+  if (rec) rec.abort();
+  speaking = true;
+  mode = "THINKING";
+  const done = () => { speaking = false; mode = "STANDBY"; awakeUntil = Date.now() + 12000; };
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/4BoDaQ6aygOP6fpsUmJe", {
+      method: "POST",
+      headers: { "xi-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: t, model_id: "eleven_multilingual_v2" })
+    });
+    if (!r.ok) throw Error("ElevenLabs error " + r.status);
+    player.src = URL.createObjectURL(await r.blob());
+    player.onended = done;
+    player.onerror = done;
+    mode = "SPEAKING";
+    await player.play();
+  } catch (err) {
+    speaking = false;
+    browserSay(t);
+    $("log").textContent = t + " (" + err.message + ")";
+  }
+};
+
 $("text").onkeydown = ev => {
   if (ev.key === "Enter") {
     awakeUntil = Date.now() + 1000;
