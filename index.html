@@ -79,7 +79,9 @@ async function run(c){
   if(/\btime\b/.test(l)&&l.length<25)return say(new Date().toLocaleTimeString());
   if(named&&/are you there|^hello|^hi$|^$/.test(l))return say("I am here.");
   if(!named){$("log").textContent="Say my name first to chat.";return}
-  if(!$("url").value||!$("key").value)return say("Add an AI URL, model and key in Settings to chat with me.");
+  if(!$("key").value)return lookup(c);
+  if(!$("url").value)$("url").value="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+  if(!$("model").value)$("model").value="gemini-3.8-flash";
   $("log").textContent="Thinking...";mode="THINKING";
   try{
     const r=await fetch($("url").value,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+$("key").value},
