@@ -374,4 +374,95 @@ setInterval(() => {
   say("Reminder: " + due.map(r => r.what).join(". "));
 }, 1000);
 </script>
+  <script>
+// Agent brain: the AI chooses and uses tools by itself
+(() => {
+  const before = window.fetch;
+
+  const tool = (name, description, properties) => ({
+    type: "function",
+    function: { name, description, parameters: { type: "object", properties, required: Object.keys(properties) } }
+  });
+  const str = { type: "string" };
+  // Ask the browser not to clear saved memory
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  const tools = [
+    tool("open_website", "Open an https page: a site, a Google search or a YouTube search", { url: str }),
+    tool("remember", "Save a lasting fact about the user: name, family, likes, goals, routine", { fact: str }),
+    tool("forget", "Delete saved facts containing this text, only if the user asks", { text: str }),
+    tool("search_memory", "Search older conversations. Use one keyword", { keyword: str }),
+    tool("set_reminder", "Remind the user after some minutes", { minutes: { type: "number" }, what: str }),
+    tool("get_weather", "Current weather. Use an empty city for the saved one", { city: str })
+  ];
+
+  async function act(name, a) {
+    if (name === "open_website") {
+      if (!/^https:\/\//i.test(a.url)) return "Only https links are allowed.";
+      setTimeout(() => open_(a.url, "open it"), 3000);
+      return "The page will open in a moment.";
+    }
+    if (name === "remember") { save("facts", [...new Set([...load("facts"), a.fact])]); return "Saved."; }
+    if (name === "forget") {
+      const t = (a.text || "").trim().toLowerCase();
+      if (!t) return "Say what to forget.";
+      save("facts", load("facts").filter(f => !f.toLowerCase().includes(t)));
+      save("archive", load("archive").filter(x => !x.toLowerCase().includes(t)));
+      chat.length = 0; save("chat", []);
+      return "Forgotten.";
+    }
+    if (name === "search_memory") {
+      const k = (a.keyword || "").toLowerCase();
+      return load("archive").filter(x => x.toLowerCase().includes(k)).slice(-30).join("\n") || "Nothing found.";
+    }
+    if (name === "set_reminder") {
+      if (!(a.minutes > 0)) return "Invalid time.";
+      save("reminders", [...load("reminders"), { at: Date.now() + a.minutes * 60000, what: a.what }]);
+      return "Reminder set.";
+    }
+    if (name === "get_weather") return weather(a.city);
+    return "Unknown tool.";
+  }
+
+  window.fetch = async (url, opt) => {
+    if (!url || url !== $("url").value) return before(url, opt);
+    const body = JSON.parse(opt.body);
+    const user = body.messages[body.messages.length - 1];
+    const system = {
+      role: "system",
+      content: "You are " + $("name").value + ", a sharp, witty personal assistant like Jarvis. " +
+        "Understand English, Hindi and Hinglish, and reply in the user's language. " +
+        "Keep replies short because they are spoken aloud. Use tools when they help. " +
+        "Save important personal facts with remember without being asked, but never passwords, OTPs or bank details. " +
+        "Use search_memory when the user refers to something from the past. " +
+        "Never claim to have done something without a tool result. " +
+        "Now: " + new Date() + ". Remembered facts: " + (load("facts").join("; ") || "none")
+    };
+    const messages = [system, ...chat.slice(url.includes("groq") ? -16 : -80), user];
+
+    for (let step = 0; step < 4; step++) {
+      const r = await netFetch(url, { ...opt, body: JSON.stringify({ model: body.model, messages, tools }) });
+      if (!r.ok) return r;
+      const msg = (await r.json()).choices[0].message;
+      const calls = msg.tool_calls || [];
+      if (!calls.length) {
+        chat.push(user, { role: "assistant", content: msg.content });
+        chat.splice(0, chat.length - 80);
+        save("chat", chat);
+        save("archive", [...load("archive"), new Date().toLocaleDateString("en-IN") + " User: " + user.content + " | You: " + msg.content].slice(-5000));
+        return new Response(JSON.stringify({ choices: [{ message: msg }] }));
+      }
+      delete msg.reasoning;
+      messages.push(msg);
+      for (const c of calls) {
+        let result;
+        try { result = await act(c.function.name, JSON.parse(c.function.arguments || "{}")); }
+        catch (e) { result = "Tool failed."; }
+        messages.push({ role: "tool", tool_call_id: c.id, name: c.function.name, content: String(result) });
+      }
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "That took too many steps." } }] }));
+  };
+})();
+</script>
+
 </body></html>
