@@ -98,8 +98,8 @@ function listen(){
   if(rec||speaking||blocked||document.hidden||mode=="THINKING")return;
   const s=new S();s.lang="en-IN";rec=s;
   s.onstart=()=>{mode="LISTENING";$("talk").style.display="none";if($("log").textContent.startsWith("Starting"))$("log").textContent="Listening. Just speak."};
-  s.continuous=false;s.onresult=v=>run(v.results[v.resultIndex][0].transcript);
-  s.onerror=v=>{if(v.error=="not-allowed"||v.error=="service-not-allowed"){blocked=true;$("talk").style.display="";$("log").textContent="Allow the microphone, then tap Start Listening once."}};
+  s.continuous=false;s.interimResults=true;let wait,sent=false;s.onresult=v=>{if(sent)return;const r=v.results[v.resultIndex],t=r[0].transcript;const go_=()=>{if(sent||speaking)return;sent=true;clearTimeout(wait);s.abort();run(t)};clearTimeout(wait);if(r.isFinal)go_();else wait=setTimeout(go_,900)};
+  s.onerror=v=>{if(v.error=="not-allowed"||v.error=="service-not-allowed"){blocked=true;$("talk").style.display="";$("log").textContent="Allow the microphone, then tap the orb once."}};
   s.onend=()=>{rec=null;if(mode=="LISTENING")mode="STANDBY"};
   try{s.start()}catch(err){rec=null}
 }
@@ -249,5 +249,27 @@ run = async function (text) {
   }
   requestAnimationFrame(frame);
 })();
+</script>
+<script>
+// Unstick listening, keep the screen awake, open calls and chats automatically
+let idle = 0;
+setInterval(() => {
+  if (speaking && !speechSynthesis.speaking && player.paused) idle++; else idle = 0;
+  if (idle >= 8) { speaking = false; mode = "STANDBY"; idle = 0; }
+}, 1000);
+const stayAwake = () => { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request("screen").catch(() => {}); };
+document.addEventListener("visibilitychange", stayAwake);
+stayAwake();
+open_ = function (url, label) {
+  link.href = url;
+  link.textContent = "Tap to " + label;
+  link.style.display = "block";
+  $("log").textContent = "Opening to " + label + "...";
+  if (rec) rec.abort();
+  setTimeout(() => { location.href = url; }, 50);
+};
+// No start button; the phone voice replies sooner than a downloaded one
+document.head.insertAdjacentHTML("beforeend", "<style>#talk{display:none!important}</style>");
+say = browserSay;
 </script>
 </body></html>
